@@ -1,0 +1,53 @@
+name: Build ARES FRP TOOL
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Descomprimir proyecto
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path . -Filter *.zip -Recurse | Select-Object -First 1
+          if (-not $zip) {
+            Write-Error "No se encontró ningún archivo .zip en el repositorio. Sube ARES_FRP_TOOL.zip a la raíz."
+            exit 1
+          }
+          Write-Host "Usando zip: $($zip.FullName)"
+          Expand-Archive -Path $zip.FullName -DestinationPath . -Force
+
+      - name: Instalar dependencias
+        shell: pwsh
+        working-directory: ARES_FRP_TOOL
+        run: pip install -r requirements.txt
+
+      - name: Compilar EXE
+        shell: pwsh
+        working-directory: ARES_FRP_TOOL
+        run: python -m PyInstaller --noconfirm --clean --windowed --onefile --name ARES_FRP_TOOL --add-data "assets;assets" main.py
+
+      - name: Descargar platform-tools (adb y fastboot oficiales de Google)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://dl.google.com/android/repository/platform-tools-latest-windows.zip -OutFile pt.zip
+          Expand-Archive pt.zip -DestinationPath pt -Force
+
+      - name: Armar carpeta lista para usar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path salida | Out-Null
+          Copy-Item ARES_FRP_TOOL\dist\ARES_FRP_TOOL.exe salida\
+          Copy-Item pt\platform-tools salida\platform-tools -Recurse
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARES_FRP_TOOL_listo
+          path: salida
+          
